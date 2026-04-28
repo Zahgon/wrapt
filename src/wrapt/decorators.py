@@ -31,23 +31,23 @@ class _AdapterFunctionCode(CallableObjectProxy):
 
     @property
     def co_argcount(self):
-        return self._self_adapter_code.co_argcount
+        pass
 
     @property
     def co_code(self):
-        return self._self_adapter_code.co_code
+        pass
 
     @property
     def co_flags(self):
-        return self._self_adapter_code.co_flags
+        pass
 
     @property
     def co_kwonlyargcount(self):
-        return self._self_adapter_code.co_kwonlyargcount
+        pass
 
     @property
     def co_varnames(self):
-        return self._self_adapter_code.co_varnames
+        pass
 
 
 class _AdapterFunctionSurrogate(CallableObjectProxy):
@@ -171,242 +171,7 @@ def decorator(wrapper=None, /, *, enabled=None, adapter=None, proxy=FunctionWrap
     The `proxy` argument provides a way of passing a custom version of
     the `FunctionWrapper` class used in decorating the function.
     """
-
-    if wrapper is not None:
-        # Helper function for creating wrapper of the appropriate
-        # time when we need it down below.
-
-        def _build(wrapped, wrapper, enabled=None, adapter=None):
-            if adapter:
-                if isinstance(adapter, AdapterFactory):
-                    adapter = adapter(wrapped)
-
-                if not callable(adapter):
-                    ns = {}
-
-                    # Check if the signature argument specification has
-                    # annotations. If it does then we need to remember
-                    # it but also drop it when attempting to manufacture
-                    # a standin adapter function. This is necessary else
-                    # it will try and look up any types referenced in
-                    # the annotations in the empty namespace we use,
-                    # which will fail.
-
-                    annotations = {}
-
-                    if not isinstance(adapter, str):
-                        if len(adapter) == 7:
-                            annotations = adapter[-1]
-                            adapter = adapter[:-1]
-                        adapter = formatargspec(*adapter)
-
-                    exec(f"def adapter{adapter}: pass", ns, ns)
-                    adapter = ns["adapter"]
-
-                    # Override the annotations for the manufactured
-                    # adapter function so they match the original
-                    # adapter signature argument specification.
-
-                    if annotations:
-                        adapter.__annotations__ = annotations
-
-                return _AdapterFunctionWrapper(
-                    wrapped=wrapped, wrapper=wrapper, enabled=enabled, adapter=adapter
-                )
-
-            return proxy(wrapped=wrapped, wrapper=wrapper, enabled=enabled)
-
-        # The wrapper has been provided so return the final decorator.
-        # The decorator is itself one of our function wrappers so we
-        # can determine when it is applied to functions, instance methods
-        # or class methods. This allows us to bind the instance or class
-        # method so the appropriate self or cls attribute is supplied
-        # when it is finally called.
-
-        def _wrapper(wrapped, instance, args, kwargs):
-            # We first check for the case where the decorator was applied
-            # to a class type.
-            #
-            #     @decorator
-            #     class mydecoratorclass:
-            #         def __init__(self, arg=None):
-            #             self.arg = arg
-            #         def __call__(self, wrapped, instance, args, kwargs):
-            #             return wrapped(*args, **kwargs)
-            #
-            #     @mydecoratorclass(arg=1)
-            #     def function():
-            #         pass
-            #
-            # In this case an instance of the class is to be used as the
-            # decorator wrapper function. If args was empty at this point,
-            # then it means that there were optional keyword arguments
-            # supplied to be used when creating an instance of the class
-            # to be used as the wrapper function.
-
-            if instance is None and isclass(wrapped) and not args:
-                # We still need to be passed the target function to be
-                # wrapped as yet, so we need to return a further function
-                # to be able to capture it.
-
-                def _capture(target_wrapped):
-                    # Now have the target function to be wrapped and need
-                    # to create an instance of the class which is to act
-                    # as the decorator wrapper function. Before we do that,
-                    # we need to first check that use of the decorator
-                    # hadn't been disabled by a simple boolean. If it was,
-                    # the target function to be wrapped is returned instead.
-
-                    _enabled = enabled
-                    if type(_enabled) is bool:
-                        if not _enabled:
-                            return target_wrapped
-                        _enabled = None
-
-                    # Now create an instance of the class which is to act
-                    # as the decorator wrapper function. Any arguments had
-                    # to be supplied as keyword only arguments so that is
-                    # all we pass when creating it.
-
-                    target_wrapper = wrapped(**kwargs)
-
-                    # Finally build the wrapper itself and return it.
-
-                    return _build(target_wrapped, target_wrapper, _enabled, adapter)
-
-                return _capture
-
-            # We should always have the target function to be wrapped at
-            # this point as the first (and only) value in args.
-
-            target_wrapped = args[0]
-
-            # Need to now check that use of the decorator hadn't been
-            # disabled by a simple boolean. If it was, then target
-            # function to be wrapped is returned instead.
-
-            _enabled = enabled
-            if type(_enabled) is bool:
-                if not _enabled:
-                    return target_wrapped
-                _enabled = None
-
-            # We now need to build the wrapper, but there are a couple of
-            # different cases we need to consider.
-
-            if instance is None:
-                if isclass(wrapped):
-                    # In this case the decorator was applied to a class
-                    # type but optional keyword arguments were not supplied
-                    # for initialising an instance of the class to be used
-                    # as the decorator wrapper function.
-                    #
-                    #     @decorator
-                    #     class mydecoratorclass:
-                    #         def __init__(self, arg=None):
-                    #             self.arg = arg
-                    #         def __call__(self, wrapped, instance,
-                    #                 args, kwargs):
-                    #             return wrapped(*args, **kwargs)
-                    #
-                    #     @mydecoratorclass
-                    #     def function():
-                    #         pass
-                    #
-                    # We still need to create an instance of the class to
-                    # be used as the decorator wrapper function, but no
-                    # arguments are pass.
-
-                    target_wrapper = wrapped()
-
-                else:
-                    # In this case the decorator was applied to a normal
-                    # function, or possibly a static method of a class.
-                    #
-                    #     @decorator
-                    #     def mydecoratorfuntion(wrapped, instance,
-                    #             args, kwargs):
-                    #         return wrapped(*args, **kwargs)
-                    #
-                    #     @mydecoratorfunction
-                    #     def function():
-                    #         pass
-                    #
-                    # That normal function becomes the decorator wrapper
-                    # function.
-
-                    target_wrapper = wrapper
-
-            else:
-                if isclass(instance):
-                    # In this case the decorator was applied to a class
-                    # method.
-                    #
-                    #     class myclass:
-                    #         @decorator
-                    #         @classmethod
-                    #         def decoratorclassmethod(cls, wrapped,
-                    #                 instance, args, kwargs):
-                    #             return wrapped(*args, **kwargs)
-                    #
-                    #     instance = myclass()
-                    #
-                    #     @instance.decoratorclassmethod
-                    #     def function():
-                    #         pass
-                    #
-                    # This one is a bit strange because binding was actually
-                    # performed on the wrapper created by our decorator
-                    # factory. We need to apply that binding to the decorator
-                    # wrapper function that the decorator factory
-                    # was applied to.
-
-                    target_wrapper = wrapper.__get__(None, instance)
-
-                else:
-                    # In this case the decorator was applied to an instance
-                    # method.
-                    #
-                    #     class myclass:
-                    #         @decorator
-                    #         def decoratorclassmethod(self, wrapped,
-                    #                 instance, args, kwargs):
-                    #             return wrapped(*args, **kwargs)
-                    #
-                    #     instance = myclass()
-                    #
-                    #     @instance.decoratorclassmethod
-                    #     def function():
-                    #         pass
-                    #
-                    # This one is a bit strange because binding was actually
-                    # performed on the wrapper created by our decorator
-                    # factory. We need to apply that binding to the decorator
-                    # wrapper function that the decorator factory
-                    # was applied to.
-
-                    target_wrapper = wrapper.__get__(instance, type(instance))
-
-            # Finally build the wrapper itself and return it.
-
-            return _build(target_wrapped, target_wrapper, _enabled, adapter)
-
-        # We first return our magic function wrapper here so we can
-        # determine in what context the decorator factory was used. In
-        # other words, it is itself a universal decorator. The decorator
-        # function is used as the adapter so that linters see a signature
-        # corresponding to the decorator and not the wrapper it is being
-        # applied to.
-
-        return _build(wrapper, _wrapper, adapter=decorator)
-
-    else:
-        # The wrapper still has not been provided, so we are just
-        # collecting the optional keyword arguments. Return the
-        # decorator again wrapped in a partial using the collected
-        # arguments.
-
-        return partial(decorator, enabled=enabled, adapter=adapter, proxy=proxy)
+    pass
 
 
 # Descriptor decorator for automatically binding state to a wrapper.
@@ -465,14 +230,7 @@ class _StateBindingWrapper(BaseObjectProxy):
         name = self._self_name
 
         def _bind(func):
-            wrapper = wrapper_factory(func)
-
-            # Attach the owner instance to the wrapper so it can be
-            # accessed as an attribute of the decorated function.
-
-            wrapper.__self_setattr__(name, instance)
-
-            return wrapper
+            pass
 
         return _bind
 

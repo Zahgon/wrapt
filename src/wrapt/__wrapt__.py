@@ -39,4 +39,4 @@ def partial(*args, **kwargs):
     implemented using the `ObjectProxy` class to provide better support for
     introspection.
     """
-    return PartialCallableObjectProxy(*args, **kwargs)
+    pass

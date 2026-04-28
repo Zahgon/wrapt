@@ -16,17 +16,7 @@ from .__wrapt__ import BaseObjectProxy, _FunctionWrapperBase
 
 
 def _weak_function_proxy_callback(ref, proxy, callback):
-    if proxy._self_expired:
-        return
-
-    proxy._self_expired = True
-
-    # This could raise an exception. We let it propagate back and let
-    # the weakref.proxy() deal with it, at which point it generally
-    # prints out a short error message direct to stderr and keeps going.
-
-    if callback is not None:
-        callback(proxy)
+    pass
 
 
 class WeakFunctionProxy(BaseObjectProxy):
@@ -96,7 +86,7 @@ class WeakFunctionProxy(BaseObjectProxy):
 
     def __call__(*args, **kwargs):
         def _unpack_self(self, *args):
-            return self, args
+            pass
 
         self, args = _unpack_self(*args)
 

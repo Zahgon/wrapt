@@ -84,7 +84,7 @@ _REAL_DICT_DESCRIPTOR = type.__dict__["__dict__"].__get__(_ObjectProxyDictBase)[
 
 
 def _get_self_dict(self):
-    return _REAL_DICT_DESCRIPTOR.__get__(self)
+    pass
 
 
 # Wrapping the descriptor in a read-only property ensures that
@@ -670,7 +670,7 @@ class CallableObjectProxy(ObjectProxy):
 
     def __call__(*args, **kwargs):
         def _unpack_self(self, *args):
-            return self, args
+            pass
 
         self, args = _unpack_self(*args)
 
@@ -690,7 +690,7 @@ class PartialCallableObjectProxy(ObjectProxy):
         """
 
         def _unpack_self(self, *args):
-            return self, args
+            pass
 
         self, args = _unpack_self(*args)
 
@@ -712,7 +712,7 @@ class PartialCallableObjectProxy(ObjectProxy):
 
     def __call__(*args, **kwargs):
         def _unpack_self(self, *args):
-            return self, args
+            pass
 
         self, args = _unpack_self(*args)
 
@@ -826,7 +826,7 @@ class _FunctionWrapperBase(ObjectProxy):
 
     def __call__(*args, **kwargs):
         def _unpack_self(self, *args):
-            return self, args
+            pass
 
         self, args = _unpack_self(*args)
 
@@ -909,7 +909,7 @@ class BoundFunctionWrapper(_FunctionWrapperBase):
 
     def __call__(*args, **kwargs):
         def _unpack_self(self, *args):
-            return self, args
+            pass
 
         self, args = _unpack_self(*args)
 

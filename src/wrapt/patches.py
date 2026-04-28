@@ -19,46 +19,7 @@ def resolve_path(target, name):
     resolved to, the attribute name (path prefix removed if present), and the
     original attribute value.
     """
-
-    if isinstance(target, str):
-        __import__(target)
-        target = sys.modules[target]
-
-    parent = target
-
-    path = name.split(".")
-    attribute = path[0]
-
-    # We can't just always use getattr() because in doing
-    # that on a class it will cause binding to occur which
-    # will complicate things later and cause some things not
-    # to work. For the case of a class we therefore access
-    # the __dict__ directly. To cope though with the wrong
-    # class being given to us, or a method being moved into
-    # a base class, we need to walk the class hierarchy to
-    # work out exactly which __dict__ the method was defined
-    # in, as accessing it from __dict__ will fail if it was
-    # not actually on the class given. Fallback to using
-    # getattr() if we can't find it. If it truly doesn't
-    # exist, then that will fail.
-
-    def lookup_attribute(parent, attribute):
-        if inspect.isclass(parent):
-            for cls in inspect.getmro(parent):
-                if attribute in vars(cls):
-                    return vars(cls)[attribute]
-            else:
-                return getattr(parent, attribute)
-        else:
-            return getattr(parent, attribute)
-
-    original = lookup_attribute(parent, attribute)
-
-    for attribute in path[1:]:
-        parent = original
-        original = lookup_attribute(parent, attribute)
-
-    return (parent, attribute, original)
+    pass
 
 
 def apply_patch(parent, attribute, replacement):
@@ -66,8 +27,7 @@ def apply_patch(parent, attribute, replacement):
     Convenience function for applying a patch to an attribute. This maps to
     the standard setattr() function.
     """
-
-    setattr(parent, attribute, replacement)
+    pass
 
 
 def wrap_object(target, name, factory, args=(), kwargs=None):
@@ -83,15 +43,7 @@ def wrap_object(target, name, factory, args=(), kwargs=None):
     `*args` and `**kwargs` calling conventions. The factory function should
     return a new object that will replace the original object.
     """
-
-    if kwargs is None:
-        kwargs = {}
-
-    (parent, attribute, original) = resolve_path(target, name)
-    wrapper = factory(original, *args, **kwargs)
-    apply_patch(parent, attribute, wrapper)
-
-    return wrapper
+    pass
 
 
 # Function for applying a proxy object to an attribute of a class
@@ -137,15 +89,7 @@ def wrap_object_attribute(module, name, factory, args=(), kwargs=None):
     conventions. The factory function should return a new object that will
     replace the original object.
     """
-
-    if kwargs is None:
-        kwargs = {}
-
-    path, attribute = name.rsplit(".", 1)
-    parent = resolve_path(module, path)[2]
-    wrapper = AttributeWrapper(attribute, factory, args, kwargs)
-    apply_patch(parent, attribute, wrapper)
-    return wrapper
+    pass
 
 
 # Functions for creating a simple decorator using a FunctionWrapper,
@@ -164,18 +108,7 @@ def function_wrapper(wrapper):
     arguments and return the result of calling the wrapped function or some
     other appropriate value.
     """
-
-    def _wrapper(wrapped, instance, args, kwargs):
-        target_wrapped = args[0]
-        if instance is None:
-            target_wrapper = wrapper
-        elif inspect.isclass(instance):
-            target_wrapper = wrapper.__get__(None, instance)
-        else:
-            target_wrapper = wrapper.__get__(instance, type(instance))
-        return FunctionWrapper(target_wrapped, target_wrapper)
-
-    return FunctionWrapper(wrapper, _wrapper)
+    pass
 
 
 def wrap_function_wrapper(target, name, wrapper):
@@ -193,20 +126,7 @@ def wrap_function_wrapper(target, name, wrapper):
     wrapped target function if the wrapping was applied immediately, or ``None``
     if the wrapping was deferred.
     """
-
-    if isinstance(target, str) and target.endswith("?"):
-        target = target[:-1]
-
-        if target in sys.modules:
-            return wrap_object(sys.modules[target], name, FunctionWrapper, (wrapper,))
-
-        def callback(module):
-            wrap_object(module, name, FunctionWrapper, (wrapper,))
-
-        register_post_import_hook(callback, target)
-        return None
-
-    return wrap_object(target, name, FunctionWrapper, (wrapper,))
+    pass
 
 
 def patch_function_wrapper(target, name, enabled=None):
@@ -226,27 +146,7 @@ def patch_function_wrapper(target, name, enabled=None):
     the wrapped function should be called directly. If `enabled` is not
     provided, the wrapper is enabled by default.
     """
-
-    def _wrapper(wrapper):
-        if isinstance(target, str) and target.endswith("?"):
-            _target = target[:-1]
-
-            if _target in sys.modules:
-                wrap_object(
-                    sys.modules[_target], name, FunctionWrapper, (wrapper, enabled)
-                )
-                return wrapper
-
-            def callback(module):
-                wrap_object(module, name, FunctionWrapper, (wrapper, enabled))
-
-            register_post_import_hook(callback, _target)
-            return wrapper
-
-        wrap_object(target, name, FunctionWrapper, (wrapper, enabled))
-        return wrapper
-
-    return _wrapper
+    pass
 
 
 def transient_function_wrapper(target, name):
@@ -257,28 +157,4 @@ def transient_function_wrapper(target, name):
     of a module, with the module being imported if necessary. The `name` is a
     string representing the dotted path to the attribute.
     """
-
-    def _decorator(wrapper):
-        def _wrapper(wrapped, instance, args, kwargs):
-            target_wrapped = args[0]
-            if instance is None:
-                target_wrapper = wrapper
-            elif inspect.isclass(instance):
-                target_wrapper = wrapper.__get__(None, instance)
-            else:
-                target_wrapper = wrapper.__get__(instance, type(instance))
-
-            def _execute(wrapped, instance, args, kwargs):
-                (parent, attribute, original) = resolve_path(target, name)
-                replacement = FunctionWrapper(original, target_wrapper)
-                setattr(parent, attribute, replacement)
-                try:
-                    return wrapped(*args, **kwargs)
-                finally:
-                    setattr(parent, attribute, original)
-
-            return FunctionWrapper(target_wrapped, _execute)
-
-        return FunctionWrapper(wrapper, _wrapper)
-
-    return _decorator
+    pass

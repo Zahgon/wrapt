@@ -37,21 +37,7 @@ class _SyncCodeProxy(CallableObjectProxy):
 
     @property
     def co_flags(self):
-        original = self.__wrapped__.co_flags
-        # Strip async-axis and iterable-coroutine bits; sync means neither
-        # coroutine function nor async generator nor types.coroutine-style.
-        flags = original & ~(CO_COROUTINE | CO_ASYNC_GENERATOR | CO_ITERABLE_COROUTINE)
-        if self._self_generator is True:
-            flags |= CO_GENERATOR
-        elif self._self_generator is False:
-            flags &= ~CO_GENERATOR
-        else:
-            # Auto: if input was an async generator, preserve generator-ness
-            # on the sync side by setting CO_GENERATOR. Otherwise leave
-            # CO_GENERATOR as-is (already copied from the wrapped flags).
-            if original & CO_ASYNC_GENERATOR:
-                flags |= CO_GENERATOR
-        return flags
+        pass
 
 
 class _SyncFunctionSurrogate(CallableObjectProxy):
@@ -100,23 +86,7 @@ class _AsyncCodeProxy(CallableObjectProxy):
 
     @property
     def co_flags(self):
-        original = self.__wrapped__.co_flags
-        # Strip all four convention bits; we reassert the right ones below.
-        flags = original & ~(
-            CO_GENERATOR | CO_COROUTINE | CO_ITERABLE_COROUTINE | CO_ASYNC_GENERATOR
-        )
-        if self._self_generator is True:
-            flags |= CO_ASYNC_GENERATOR
-        elif self._self_generator is False:
-            flags |= CO_COROUTINE
-        else:
-            # Auto: if input was a generator (sync or async), produce an
-            # async generator; otherwise produce a coroutine function.
-            if original & (CO_GENERATOR | CO_ASYNC_GENERATOR):
-                flags |= CO_ASYNC_GENERATOR
-            else:
-                flags |= CO_COROUTINE
-        return flags
+        pass
 
 
 class _AsyncFunctionSurrogate(CallableObjectProxy):
@@ -173,16 +143,7 @@ def mark_as_sync(wrapped=None, /, *, generator=None):
     Regardless of `generator`, CO_COROUTINE, CO_ASYNC_GENERATOR, and
     CO_ITERABLE_COROUTINE are all cleared (sync means none of those).
     """
-
-    def _decorator(wrapped):
-        def _wrapper(wrapped, instance, args, kwargs):
-            return wrapped(*args, **kwargs)
-
-        return _SyncFunctionWrapper(wrapped, _wrapper, generator=generator)
-
-    if wrapped is None:
-        return _decorator
-    return _decorator(wrapped)
+    pass
 
 
 def mark_as_async(wrapped=None, /, *, generator=None):
@@ -208,16 +169,7 @@ def mark_as_async(wrapped=None, /, *, generator=None):
     CO_GENERATOR and CO_ITERABLE_COROUTINE are always cleared (the
     async path does not use either).
     """
-
-    async def _wrapper(wrapped, instance, args, kwargs):
-        return wrapped(*args, **kwargs)
-
-    def _decorator(wrapped):
-        return _AsyncFunctionWrapper(wrapped, _wrapper, generator=generator)
-
-    if wrapped is None:
-        return _decorator
-    return _decorator(wrapped)
+    pass
 
 
 def async_to_sync(wrapped):
@@ -226,11 +178,7 @@ def async_to_sync(wrapped):
     returned wrapper reports as synchronous under
     `inspect.iscoroutinefunction()`. Naming follows the asgiref
     convention."""
-
-    def wrapper(wrapped, instance, args, kwargs):
-        return asyncio.run(wrapped(*args, **kwargs))
-
-    return _SyncFunctionWrapper(wrapped, wrapper)
+    pass
 
 
 def sync_to_async(wrapped):
@@ -239,16 +187,11 @@ def sync_to_async(wrapped):
     `loop.run_in_executor()`. The returned wrapper reports as
     asynchronous under `inspect.iscoroutinefunction()`. Naming follows
     the asgiref convention."""
-
-    async def wrapper(wrapped, instance, args, kwargs):
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, partial(wrapped, *args, **kwargs))
-
-    return _AsyncFunctionWrapper(wrapped, wrapper)
+    pass
 
 
 def _synchronized_is_async_lock(obj):
-    return iscoroutinefunction(getattr(obj, "acquire", None))
+    pass
 
 
 def _synchronized_is_async_callable(obj):
@@ -259,36 +202,7 @@ def _synchronized_is_async_callable(obj):
     # async inner layer. Cycle / runaway-chain protection modelled on
     # inspect.unwrap().
 
-    memo = {id(obj): obj}
-    recursion_limit = sys.getrecursionlimit()
-    target = obj
-
-    while True:
-        if isinstance(target, (classmethod, staticmethod)):
-            inner = getattr(target, "__wrapped__", None)
-            if inner is None:
-                inner = target.__func__
-            target = inner
-            id_target = id(target)
-            if id_target in memo or len(memo) >= recursion_limit:
-                raise ValueError("wrapper loop when unwrapping {!r}".format(obj))
-            memo[id_target] = target
-            continue
-
-        if getattr(target, "_self_is_not_coroutine", False):
-            return False
-
-        if iscoroutinefunction(target):
-            return True
-
-        next_target = getattr(target, "__wrapped__", None)
-        if next_target is None or next_target is target:
-            return False
-        target = next_target
-        id_target = id(target)
-        if id_target in memo or len(memo) >= recursion_limit:
-            raise ValueError("wrapper loop when unwrapping {!r}".format(obj))
-        memo[id_target] = target
+    pass
 
 
 # Decorator for implementing thread synchronization. It can be used as a
@@ -323,153 +237,7 @@ def synchronized(wrapped):
     is supplied directly, the returned decorator and context manager will
     use it via the async protocol.
     """
-
-    # Determine if being passed an object which is a synchronization
-    # primitive. We can't check by type for Lock, RLock, Semaphore etc,
-    # as the means of creating them isn't the type. Therefore use the
-    # existence of acquire() and release() methods. This is more
-    # extensible anyway as it allows custom synchronization mechanisms.
-
-    if hasattr(wrapped, "acquire") and hasattr(wrapped, "release"):
-        # We remember what the original lock is and then return a new
-        # decorator which accesses and locks it. When returning the new
-        # decorator we wrap it with an object proxy so we can override
-        # the context manager methods in case it is being used to wrap
-        # synchronized statements with a 'with' statement.
-
-        lock = wrapped
-
-        if _synchronized_is_async_lock(lock):
-
-            @decorator
-            async def _synchronized(wrapped, instance, args, kwargs):
-                async with lock:
-                    return await wrapped(*args, **kwargs)
-
-            class _AsyncSynchronizedLockProxy(CallableObjectProxy):
-
-                async def __aenter__(self):
-                    await lock.acquire()
-                    return lock
-
-                async def __aexit__(self, *args):
-                    lock.release()
-
-            return _AsyncSynchronizedLockProxy(wrapped=_synchronized)
-
-        @decorator
-        def _synchronized(wrapped, instance, args, kwargs):
-            # Execute the wrapped function while the original supplied
-            # lock is held.
-
-            with lock:
-                return wrapped(*args, **kwargs)
-
-        class _SynchronizedLockProxy(CallableObjectProxy):
-
-            def __enter__(self):
-                lock.acquire()
-                return lock
-
-            def __exit__(self, *args):
-                lock.release()
-
-        return _SynchronizedLockProxy(wrapped=_synchronized)
-
-    # Following only apply when the lock is being created automatically
-    # based on the context of what was supplied. In this case we supply
-    # a final decorator, but need to use FunctionWrapper directly as we
-    # want to derive from it to add context manager methods in case it is
-    # being used to wrap synchronized statements with a 'with' statement.
-
-    def _synchronized_lock(context):
-        # Attempt to retrieve the lock for the specific context.
-
-        lock = vars(context).get("_synchronized_lock", None)
-
-        if lock is None:
-            # There is no existing lock defined for the context we
-            # are dealing with so we need to create one. This needs
-            # to be done in a way to guarantee there is only one
-            # created, even if multiple threads try and create it at
-            # the same time. We can't always use the setdefault()
-            # method on the __dict__ for the context. This is the
-            # case where the context is a class, as __dict__ is
-            # actually a dictproxy. What we therefore do is use a
-            # meta lock on this wrapper itself, to control the
-            # creation and assignment of the lock attribute against
-            # the context.
-
-            with synchronized._synchronized_meta_lock:
-                # We need to check again for whether the lock we want
-                # exists in case two threads were trying to create it
-                # at the same time and were competing to create the
-                # meta lock.
-
-                lock = vars(context).get("_synchronized_lock", None)
-
-                if lock is None:
-                    lock = RLock()
-                    setattr(context, "_synchronized_lock", lock)
-
-        return lock
-
-    def _synchronized_async_lock(context):
-        # Per-context asyncio.Lock, created lazily on first use. Created
-        # under the shared meta lock so creation is safe across threads;
-        # the meta lock is never held across an await. asyncio.Lock is
-        # not reentrant.
-
-        lock = vars(context).get("_synchronized_async_lock", None)
-
-        if lock is None:
-            with synchronized._synchronized_meta_lock:
-                lock = vars(context).get("_synchronized_async_lock", None)
-
-                if lock is None:
-                    lock = asyncio.Lock()
-                    setattr(context, "_synchronized_async_lock", lock)
-
-        return lock
-
-    def _synchronized_wrapper(wrapped, instance, args, kwargs):
-        # Execute the wrapped function while the lock for the
-        # desired context is held. If instance is None then the
-        # wrapped function is used as the context.
-
-        with _synchronized_lock(instance if instance is not None else wrapped):
-            return wrapped(*args, **kwargs)
-
-    async def _synchronized_async_wrapper(wrapped, instance, args, kwargs):
-        async with _synchronized_async_lock(
-            instance if instance is not None else wrapped
-        ):
-            return await wrapped(*args, **kwargs)
-
-    class _SynchronizedFunctionWrapper(FunctionWrapper):
-
-        def __enter__(self):
-            self._self_lock = _synchronized_lock(self.__wrapped__)
-            self._self_lock.acquire()
-            return self._self_lock
-
-        def __exit__(self, *args):
-            self._self_lock.release()
-
-        async def __aenter__(self):
-            self._self_async_lock = _synchronized_async_lock(self.__wrapped__)
-            await self._self_async_lock.acquire()
-            return self._self_async_lock
-
-        async def __aexit__(self, *args):
-            self._self_async_lock.release()
-
-    if _synchronized_is_async_callable(wrapped):
-        return _SynchronizedFunctionWrapper(
-            wrapped=wrapped, wrapper=_synchronized_async_wrapper
-        )
-
-    return _SynchronizedFunctionWrapper(wrapped=wrapped, wrapper=_synchronized_wrapper)
+    pass
 
 
 synchronized._synchronized_meta_lock = Lock()  # type: ignore[attr-defined]

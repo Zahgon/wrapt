@@ -30,16 +30,7 @@ _post_import_hooks_lock = threading.RLock()
 
 
 def _create_import_hook_from_string(name):
-    def import_hook(module):
-        module_name, function = name.split(":")
-        attrs = function.split(".")
-        __import__(module_name)
-        callback = sys.modules[module_name]
-        for attr in attrs:
-            callback = getattr(callback, attr)
-        return callback(module)
-
-    return import_hook
+    pass
 
 
 def register_post_import_hook(hook, name):
@@ -53,38 +44,7 @@ def register_post_import_hook(hook, name):
     registered which will defer loading of the specified module containing the
     callback function until required.
     """
-
-    # Create a deferred import hook if hook is a string name rather than
-    # a callable function.
-
-    if isinstance(hook, str):
-        hook = _create_import_hook_from_string(hook)
-
-    with _post_import_hooks_lock:
-        # Automatically install the import hook finder if it has not already
-        # been installed.
-
-        global _post_import_hooks_init
-
-        if not _post_import_hooks_init:
-            _post_import_hooks_init = True
-            sys.meta_path.insert(0, ImportHookFinder())
-
-        # Check if the module is already imported. If not, register the hook
-        # to be called after import.
-
-        module = sys.modules.get(name, None)
-
-        if module is None:
-            _post_import_hooks.setdefault(name, []).append(hook)
-
-    # If the module is already imported, we fire the hook right away. Note that
-    # the hook is called outside of the lock to avoid deadlocks if code run as a
-    # consequence of calling the module import hook in turn triggers a separate
-    # thread which tries to register an import hook.
-
-    if module is not None:
-        hook(module)
+    pass
 
 
 # Register post import hooks defined as package entry points.
@@ -96,17 +56,7 @@ def discover_post_import_hooks(group):
     in the specified `group`. The group should be a string that matches the
     entry point group name used in the package metadata.
     """
-
-    try:
-        # Python 3.10+ style with select parameter
-        entrypoints = importlib.metadata.entry_points(group=group)
-    except TypeError:
-        # Python 3.8-3.9 style that returns a dict
-        entrypoints = importlib.metadata.entry_points().get(group, ())
-
-    for entrypoint in entrypoints:
-        callback = entrypoint.load()  # Use the loaded callback directly
-        register_post_import_hook(callback, entrypoint.name)
+    pass
 
 
 # Indicate that a module has been loaded. Any post import hooks which
@@ -121,18 +71,7 @@ def notify_module_loaded(module):
     registered against the module. If the module is not registered, this
     function does nothing.
     """
-
-    name = getattr(module, "__name__", None)
-
-    with _post_import_hooks_lock:
-        hooks = _post_import_hooks.pop(name, ())
-
-    # Note that the hook is called outside of the lock to avoid deadlocks if
-    # code run as a consequence of calling the module import hook in turn
-    # triggers a separate thread which tries to register an import hook.
-
-    for hook in hooks:
-        hook(module)
+    pass
 
 
 # A custom module import finder. This intercepts attempts to import
@@ -168,38 +107,19 @@ class _ImportHookChainedLoader(BaseObjectProxy):
         # module loader was used. It isn't clear whether the attribute still
         # existed in that case or was set to None.
 
-        class UNDEFINED:
-            pass
-
-        if getattr(module, "__loader__", UNDEFINED) in (None, self):
-            try:
-                module.__loader__ = self.__wrapped__
-            except AttributeError:
-                pass
-
-        if (
-            getattr(module, "__spec__", None) is not None
-            and getattr(module.__spec__, "loader", None) is self
-        ):
-            module.__spec__.loader = self.__wrapped__
+        pass
 
     def _self_load_module(self, fullname):
-        module = self.__wrapped__.load_module(fullname)
-        self._self_set_loader(module)
-        notify_module_loaded(module)
-
-        return module
+        pass
 
     # Python 3.4 introduced create_module() and exec_module() instead of
     # load_module() alone. Splitting the two steps.
 
     def _self_create_module(self, spec):
-        return self.__wrapped__.create_module(spec)
+        pass
 
     def _self_exec_module(self, module):
-        self._self_set_loader(module)
-        self.__wrapped__.exec_module(module)
-        notify_module_loaded(module)
+        pass
 
 
 class ImportHookFinder:
@@ -208,86 +128,14 @@ class ImportHookFinder:
         self.in_progress = {}
 
     def find_module(self, fullname, path=None):
-        with _post_import_hooks_lock:
-            # If the module being imported is not one we have registered
-            # post import hooks for, we can return immediately. We will
-            # take no further part in the importing of this module.
-
-            if fullname not in _post_import_hooks:
-                return None
-
-            # When we are interested in a specific module, we will call back
-            # into the import system a second time to defer to the import
-            # finder that is supposed to handle the importing of the module.
-            # We set an in progress flag for the target module so that on
-            # the second time through we don't trigger another call back
-            # into the import system and cause a infinite loop.
-
-            if fullname in self.in_progress:
-                return None
-
-            self.in_progress[fullname] = True
-
-        # Now call back into the import system again.
-
-        try:
-            # For Python 3 we need to use find_spec().loader
-            # from the importlib.util module. It doesn't actually
-            # import the target module and only finds the
-            # loader. If a loader is found, we need to return
-            # our own loader which will then in turn call the
-            # real loader to import the module and invoke the
-            # post import hooks.
-
-            loader = getattr(find_spec(fullname), "loader", None)
-
-            if loader and not isinstance(loader, _ImportHookChainedLoader):
-                return _ImportHookChainedLoader(loader)
-
-        finally:
-            del self.in_progress[fullname]
+        pass
 
     def find_spec(self, fullname, path=None, target=None):
         # Since Python 3.4, you are meant to implement find_spec() method
         # instead of find_module() and since Python 3.10 you get deprecation
         # warnings if you don't define find_spec().
 
-        with _post_import_hooks_lock:
-            # If the module being imported is not one we have registered
-            # post import hooks for, we can return immediately. We will
-            # take no further part in the importing of this module.
-
-            if fullname not in _post_import_hooks:
-                return None
-
-            # When we are interested in a specific module, we will call back
-            # into the import system a second time to defer to the import
-            # finder that is supposed to handle the importing of the module.
-            # We set an in progress flag for the target module so that on
-            # the second time through we don't trigger another call back
-            # into the import system and cause a infinite loop.
-
-            if fullname in self.in_progress:
-                return None
-
-            self.in_progress[fullname] = True
-
-        # Now call back into the import system again.
-
-        try:
-            # This should only be Python 3 so find_spec() should always
-            # exist so don't need to check.
-
-            spec = find_spec(fullname)
-            loader = getattr(spec, "loader", None)
-
-            if loader and not isinstance(loader, _ImportHookChainedLoader):
-                spec.loader = _ImportHookChainedLoader(loader)
-
-            return spec
-
-        finally:
-            del self.in_progress[fullname]
+        pass
 
 
 # Decorator for marking that a function should be called as a post
@@ -302,9 +150,4 @@ def when_imported(name):
     module as argument. If the module is already imported, the function will
     be called immediately.
     """
-
-    def register(hook):
-        register_post_import_hook(hook, name)
-        return hook
-
-    return register
+    pass

@@ -35,7 +35,7 @@ class ObjectProxy(BaseObjectProxy):
 
 def __wrapper_call__(*args, **kwargs):
     def _unpack_self(self, *args):
-        return self, args
+        pass
 
     self, args = _unpack_self(*args)
 
@@ -338,20 +338,4 @@ def lazy_import(name, attribute=None, *, interface=...):
     target. If `attribute` is provided then it is used to retrieve an attribute
     from the module.
     """
-
-    if attribute is not None:
-        if interface is ...:
-            interface = Callable
-    else:
-        if interface is ...:
-            interface = ModuleType
-
-    def _import():
-        module = __import__(name, fromlist=[""])
-
-        if attribute is not None:
-            return getattr(module, attribute)
-
-        return module
-
-    return LazyObjectProxy(_import, interface=interface)
+    pass

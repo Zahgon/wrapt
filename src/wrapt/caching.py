@@ -33,7 +33,7 @@ from .synchronization import synchronized
 class _BoundLRUCacheFunctionWrapper(BoundFunctionWrapper):
 
     def _is_instance_method(self):
-        return self._self_binding == "function"
+        pass
 
     def __call__(self, *args, **kwargs):
         parent = self._self_parent
@@ -79,41 +79,15 @@ class _BoundLRUCacheFunctionWrapper(BoundFunctionWrapper):
         """Return the cache statistics for this binding's cache, or
         ``None`` if the cache has not yet been created.
         """
-
-        if not self._is_instance_method():
-            return self._self_parent.cache_info()
-
-        cache = getattr(self._self_instance, self._self_parent._self_cache_attr, None)
-
-        if cache is not None:
-            return cache.cache_info()
-
-        return None
+        pass
 
     def cache_clear(self):
         """Clear this binding's cache."""
-
-        if not self._is_instance_method():
-            self._self_parent.cache_clear()
-            return
-
-        cache = getattr(self._self_instance, self._self_parent._self_cache_attr, None)
-
-        if cache is not None:
-            cache.cache_clear()
+        pass
 
     def cache_parameters(self):
         """Return the parameters used to create the cache."""
-
-        if not self._is_instance_method():
-            return self._self_parent.cache_parameters()
-
-        cache = getattr(self._self_instance, self._self_parent._self_cache_attr, None)
-
-        if cache is not None:
-            return cache.cache_parameters()
-
-        return None
+        pass
 
 
 class _LRUCacheFunctionWrapper(FunctionWrapper):
@@ -156,27 +130,17 @@ class _LRUCacheFunctionWrapper(FunctionWrapper):
         """Return the cache statistics, or ``None`` if the cache has
         not yet been created.
         """
-
-        if self._self_cache is not None:
-            return self._self_cache.cache_info()
-
-        return None
+        pass
 
     def cache_clear(self):
         """Clear the cache and reset the statistics."""
-
-        if self._self_cache is not None:
-            self._self_cache.cache_clear()
+        pass
 
     def cache_parameters(self):
         """Return the parameters used to create the cache, or ``None``
         if the cache has not yet been created.
         """
-
-        if self._self_cache is not None:
-            return self._self_cache.cache_parameters()
-
-        return None
+        pass
 
 
 def lru_cache(func=None, /, **kwargs):
@@ -200,13 +164,4 @@ def lru_cache(func=None, /, **kwargs):
     available directly on the decorated function. For bound methods,
     these operate on the per-instance cache for the bound instance.
     """
-
-    if func is None:
-        return partial(lru_cache, **kwargs)
-
-    def _wrapper(wrapped, instance, args, _kwargs):
-        return wrapped(*args, **_kwargs)
-
-    _wrapper._self_lru_kwargs = kwargs
-
-    return decorator(_wrapper, proxy=_LRUCacheFunctionWrapper)(func)
+    pass
